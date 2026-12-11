@@ -169,6 +169,6 @@ The CLI is free under the MIT license. Income comes later, only if public use pa
 
 ## Known bugs (found in use)
 
-- **PID reuse (2026-12-11).** A local job that finished on 2026-11-28 kept showing as "stalled ... 305h" because macOS reused its pid for an unrelated process, so `pid_alive` stayed true. `mort kill` on that job would have offered to stop the unrelated process. Fix: store the process start time with the pid (`ps -o lstart=`) and treat a mismatch as "exited"; also read the job's own DONE/exit markers before calling it stalled.
+- **PID reuse (2026-12-11, fixed).** mort now compares the process age from `ps -o etime=` with the job start (2 min grace); a newer process means the pid was reused and the job is gone. A local job that finished on 2026-11-28 kept showing as "stalled ... 305h" because macOS reused its pid for an unrelated process, so `pid_alive` stayed true. `mort kill` on that job would have offered to stop the unrelated process. Fix: store the process start time with the pid (`ps -o lstart=`) and treat a mismatch as "exited"; also read the job's own DONE/exit markers before calling it stalled.
 - **Kaggle auto-pull** sometimes leaves the `--pull` folder empty; re-download with `kaggle kernels output`.
 - **`--every`** is ignored for Kaggle tracking (always 5 minutes).

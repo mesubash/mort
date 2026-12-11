@@ -3,7 +3,7 @@ import subprocess
 import unittest
 
 from mort.machine import parse_swap
-from mort.rules import job_event, machine_alerts, pid_alive, stale_lock, time_left
+from mort.rules import job_event, machine_alerts, parse_etime, pid_alive, reused_pid, stale_lock, time_left
 
 ALIVE = lambda pid: True
 DEAD = lambda pid: False
@@ -76,6 +76,28 @@ class PidAlive(unittest.TestCase):
         p = subprocess.Popen(["true"])
         p.wait()
         self.assertFalse(pid_alive(p.pid))
+
+
+
+class PidReuseTest(unittest.TestCase):
+    def test_parse_etime(self):
+        self.assertEqual(parse_etime("01:30"), 90)
+        self.assertEqual(parse_etime(" 2:03:04\n"), 7384)
+        self.assertEqual(parse_etime("3-00:00:05"), 3 * 86400 + 5)
+
+    def test_reused_pid(self):
+        # job started at t=0; the process now holding its pid is 90 s old at t=1,098,000 (305 h later)
+        self.assertTrue(reused_pid(0, 90, 1_098_000))
+        # the job's own process: started with the job, still running
+        self.assertFalse(reused_pid(0, 1_098_000, 1_098_000))
+        # an adopted process that started before mort tracked it
+        self.assertFalse(reused_pid(1000, 5000, 2000))
+
+    def test_pid_alive_spots_a_newer_process(self):
+        import time
+        me = os.getpid()
+        self.assertTrue(pid_alive(me, time.time()))
+        self.assertFalse(pid_alive(me, time.time() - 30 * 86400))  # a job "started" a month ago cannot own this young process
 
 
 if __name__ == "__main__":

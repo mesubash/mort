@@ -1,15 +1,49 @@
 """Event rules. Callers pass in what they observed, so the rules can be tested with fake clocks."""
 import os
+import subprocess
+import time
 
 
-def pid_alive(pid):
+def pid_alive(pid, job_started=None, now=None):
+    """True if pid is running. With job_started (epoch seconds), a process that started after
+    the job did is a different program that reused the pid, so the job counts as gone."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True  # the process exists but belongs to another user
-    return True
+        pass  # the process exists but belongs to another user
+    if job_started is None:
+        return True
+    age = process_age(pid)
+    if age is None:
+        return True  # cannot tell; keep the old behaviour
+    return not reused_pid(job_started, age, now if now is not None else time.time())
+
+
+def reused_pid(job_started, process_age_s, now, grace=120):
+    """The process behind the pid began more than `grace` seconds after the job: macOS and Linux
+    hand out freed pids again, so a long-finished job can look alive for days."""
+    return now - process_age_s > job_started + grace
+
+
+def parse_etime(text):
+    """Seconds from ps etime, formatted [[dd-]hh:]mm:ss."""
+    text = text.strip()
+    days, _, rest = text.rpartition("-")
+    parts = [int(p) for p in rest.split(":")]
+    while len(parts) < 3:
+        parts.insert(0, 0)
+    h, m, s = parts
+    return (int(days) if days else 0) * 86400 + h * 3600 + m * 60 + s
+
+
+def process_age(pid):
+    try:
+        out = subprocess.run(["ps", "-o", "etime=", "-p", str(pid)], capture_output=True, text=True, timeout=5).stdout
+        return parse_etime(out) if out.strip() else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def job_event(alive, exit_code, last_output, now, stall_after):

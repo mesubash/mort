@@ -40,7 +40,7 @@ def status(job, now=None):
     _, exit_file = state.job_files(job["name"])
     code = int(exit_file.read_text()) if exit_file.exists() else None
     # An exit file means the job is over even if its PID was reused by another process.
-    alive = code is None and pid_alive(job["pid"])
+    alive = code is None and pid_alive(job["pid"], job["started"], now)
     if not alive and code is None and job["done_marker"] and log and log.exists() and done_in(log, job["done_marker"]):
         code = 0
     last_output = log.stat().st_mtime if log and log.exists() else job["started"]
@@ -197,8 +197,8 @@ def kill(name, confirm=input):
     pid = row["pid"]
     if row["kind"] != "local":
         raise SystemExit(f"mort: {name} is a {row['kind']} job; mort only reads remote jobs")
-    if not pid_alive(pid):
-        raise SystemExit(f"mort: {name} is not running")
+    if not pid_alive(pid, row["started"]):
+        raise SystemExit(f"mort: {name} is not running (its pid is gone or now belongs to another program)")
     if confirm(f"stop {name} (pid {pid}, started {ago(time.time() - row['started'])} ago)? [y/N] ").strip().lower() != "y":
         return False
     # `mort run` jobs lead their own process group, so the job and its children all get the signal.
@@ -237,7 +237,7 @@ def forget(name):
     db = state.connect()
     db.execute("DELETE FROM jobs WHERE name = ?", (name,))
     db.commit()
-    return row["kind"] == "local" and pid_alive(row["pid"]), row["pid"]
+    return row["kind"] == "local" and pid_alive(row["pid"], row["started"]), row["pid"]
 
 
 def check(config, notify, reading=None, gh_api=None):
