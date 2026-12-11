@@ -259,12 +259,15 @@ def check(config, notify, reading=None, gh_api=None):
         if new == row["last_event"]:
             continue
         if new == "finished" and row["kind"] == "kaggle" and row["pull"]:
-            detail = kaggle.pull_output(row)
+            detail, retry = kaggle.pull_output(row)
+            if retry:
+                db.execute("UPDATE jobs SET pull_tries = 1, tried_at = ? WHERE name = ?", (now, row["name"]))
         if new in ("finished", "died") and row["disk_start"] is not None:
             detail += disk_used(row["disk_start"], (reading or machine.readings())[1])
         if new is not None:
             notify(f"{row['name']} {st}", detail)
         db.execute("UPDATE jobs SET last_event = ? WHERE name = ?", (new, row["name"]))
+    kaggle.retry_pulls(db, notify, now)
     db.commit()  # saved before the other watchers, so a failure below cannot make these repeat
     watchers = [lambda: check_machine(db, config, notify, reading or machine.readings(), measure_disk=reading is None),
                 lambda: github.check(db, notify, now, **({"api": gh_api} if gh_api else {}))]

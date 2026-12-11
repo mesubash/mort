@@ -33,6 +33,7 @@ ADDED = {
     "watch_log": "TEXT",        # glob of the log(s) the job writes itself; the newest is read
     "every": "REAL",            # ssh, kaggle: seconds between reads (default: every check / 5 min)
     "disk_start": "REAL",       # local: free disk in GB when the job started
+    "pull_tries": "INTEGER",    # kaggle: empty downloads so far; NULL when no retry is due
 }
 
 

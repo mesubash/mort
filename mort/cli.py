@@ -72,7 +72,7 @@ def main(argv=None):
         print(f"started {name} (pid {pid}), log {log}")
     elif args.command == "track" and args.kind == "kaggle":
         name = kaggle.track(args.kernel, args.name, args.pull, args.every and args.every * 60)
-        print(f"tracking {name} ({args.kernel}), checked every 5 minutes")
+        print(f"tracking {name} ({args.kernel}), checked every {args.every or 5:g} minutes")
     elif args.command == "track" and args.kind == "github":
         db = state.connect()
         github.enable(db, time.time())

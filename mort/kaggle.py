@@ -8,6 +8,7 @@ from mort.run import capped, check_free
 
 SLUG = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+")
 INTERVAL = 300  # Kaggle rate limits
+PULL_TRIES = 6  # an empty download is retried this many times, INTERVAL apart
 STATES = {"QUEUED": "running", "RUNNING": "running", "COMPLETE": "finished", "ERROR": "died",
           "CANCEL_REQUESTED": "died", "CANCEL_ACKNOWLEDGED": "died"}
 
@@ -73,10 +74,34 @@ def status(job, now):
 
 
 def pull_output(job):
-    """Download a finished kernel's output into its empty --pull folder. Returns a line for the notification."""
+    """Download a finished kernel's output into its empty --pull folder.
+    Returns (line for the notification, retry): retry is True when the download left the folder
+    empty, which happens when Kaggle has not published the output yet just after COMPLETE."""
     dest = Path(job["pull"])
     if dest.exists() and any(dest.iterdir()):
-        return f"output not pulled: {dest} is no longer empty"
+        return f"output not pulled: {dest} is no longer empty", False
     dest.mkdir(parents=True, exist_ok=True)
     _, error = kaggle("kernels", "output", job["target"], "-p", str(dest), "-q", timeout=1800)
-    return f"output pull failed: {error}" if error else f"output in {dest}"
+    if error:
+        return f"output pull failed: {error}", False
+    if not any(dest.iterdir()):
+        return f"output not ready yet; mort will try again every {INTERVAL // 60} min", True
+    return f"output in {dest}", False
+
+
+def retry_pulls(db, notify, now):
+    """Try again for finished kernels whose first download came back empty."""
+    rows = db.execute("SELECT * FROM jobs WHERE kind = 'kaggle' AND pull_tries IS NOT NULL").fetchall()
+    for job in rows:
+        if job["tried_at"] and now - job["tried_at"] < INTERVAL:
+            continue
+        line, retry = pull_output(job)
+        tries = job["pull_tries"] + 1
+        if retry and tries < PULL_TRIES:
+            db.execute("UPDATE jobs SET pull_tries = ?, tried_at = ? WHERE name = ?", (tries, now, job["name"]))
+            continue
+        db.execute("UPDATE jobs SET pull_tries = NULL, tried_at = ? WHERE name = ?", (now, job["name"]))
+        if retry:
+            line = (f"output still empty after {tries} tries; get it with: "
+                    f"kaggle kernels output {job['target']} -p {job['pull']}")
+        notify(f"{job['name']} output", line)

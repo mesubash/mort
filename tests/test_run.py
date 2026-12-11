@@ -305,9 +305,14 @@ class Kaggle(unittest.TestCase):
         pulled = []
         old = kaggle.read_status, kaggle.kaggle
         kaggle.read_status = lambda slug: (replies.pop(0), None)
-        kaggle.kaggle = lambda *a, timeout=0: (pulled.append(a) or "", None)
-        self.addCleanup(lambda: (setattr(kaggle, "read_status", old[0]), setattr(kaggle, "kaggle", old[1])))
         out = Path(self.tmp.name) / "out"
+
+        def fake(*a, timeout=0):
+            pulled.append(a)
+            (out / "result.json").write_text("{}")
+            return "", None
+        kaggle.kaggle = fake
+        self.addCleanup(lambda: (setattr(kaggle, "read_status", old[0]), setattr(kaggle, "kaggle", old[1])))
         kaggle.track("user/my-kernel", pull=str(out))
         sent = []
         db = state.connect()
@@ -318,6 +323,59 @@ class Kaggle(unittest.TestCase):
         self.assertEqual(sent, [f"my-kernel finished: output in {out.resolve()}"])
         self.assertEqual(len(pulled), 1)
         self.assertEqual(pulled[0][:3], ("kernels", "output", "user/my-kernel"))
+
+    def test_empty_pull_is_retried_then_given_up(self):
+        from mort import kaggle
+        from mort.jobs import check
+        old = kaggle.read_status, kaggle.kaggle
+        self.addCleanup(lambda: (setattr(kaggle, "read_status", old[0]), setattr(kaggle, "kaggle", old[1])))
+        kaggle.read_status = lambda slug: ("COMPLETE", None)
+        out = Path(self.tmp.name) / "late"
+        calls = []
+
+        def publish_on(n):  # Kaggle publishes the output only from the n-th download on
+            def fake(*a, timeout=0):
+                calls.append(a)
+                if len(calls) >= n:
+                    (out / "result.json").write_text("{}")
+                return "", None
+            return fake
+        kaggle.kaggle = publish_on(3)
+        kaggle.track("user/late", pull=str(out))
+        sent, db = [], state.connect()
+        for _ in range(5):
+            check({}, notify=lambda m, s="": sent.append(f"{m}: {s}"), reading=(0.0, 100.0, 16.0))
+            db.execute("UPDATE jobs SET tried_at = 0")
+            db.commit()
+        self.assertEqual(sent[0], "late finished: output not ready yet; mort will try again every 5 min")
+        self.assertEqual(sent[1:], [f"late output: output in {out.resolve()}"])
+        self.assertEqual(len(calls), 3)
+
+        calls.clear()
+        kaggle.kaggle = publish_on(99)
+        out2 = Path(self.tmp.name) / "never"
+        kaggle.track("user/never", pull=str(out2))
+        sent.clear()
+        for _ in range(kaggle.PULL_TRIES + 3):
+            check({}, notify=lambda m, s="": sent.append(f"{m}: {s}"), reading=(0.0, 100.0, 16.0))
+            db.execute("UPDATE jobs SET tried_at = 0")
+            db.commit()
+        self.assertEqual(len(calls), kaggle.PULL_TRIES)
+        self.assertTrue(sent[-1].startswith(f"never output: output still empty after {kaggle.PULL_TRIES} tries"))
+
+    def test_every_sets_time_between_reads(self):
+        from mort import kaggle
+        from mort.jobs import find
+        old = kaggle.read_status
+        reads = []
+        kaggle.read_status = lambda slug: (reads.append(slug) or "RUNNING", None)
+        self.addCleanup(setattr, kaggle, "read_status", old)
+        kaggle.track("user/slow", every=20 * 60)
+        db = state.connect()
+        for minute in (0, 5, 10, 19, 21):
+            kaggle.poll(db, find("slow"), 1000 + minute * 60)
+            db.commit()
+        self.assertEqual(len(reads), 2)  # at 0 and 21 min, not every 5 min
 
     def test_error_is_died_and_bad_input_refused(self):
         from mort import kaggle
