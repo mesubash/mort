@@ -11,6 +11,8 @@ Steps for a release. Each one that publishes something is done by the maintainer
 
 ## Publish
 
+For a new version once the repository and tap exist: set the version in `mort/__init__.py` and the README badge, add a line to `docs/LOG.md`, commit, then run `packaging/release.sh <version>`. It tags, makes the GitHub release, points `mesubash/homebrew-tap` at the new tarball with its sha256, and upgrades the local brew install. The first-time steps follow.
+
 1. Make the repository public (GitHub settings).
 2. Tag and push: `git tag v<version> && git push origin v<version>`, then make a GitHub release from the tag.
 3. PyPI, name `mort-watcher` (the name `mort` is taken): `python3 -m twine upload dist/*`, with your own PyPI token.

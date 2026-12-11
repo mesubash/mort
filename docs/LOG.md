@@ -2,6 +2,10 @@
 
 Dated decisions and progress, newest first.
 
+## 2026-12-11
+
+- Release 0.4.1, fixes found in real use: (1) a reused pid kept a finished job "running" or "stalled" for days, and `mort kill` could have targeted the unrelated process; mort now compares the process age with the job start. (2) Kaggle can publish output a few minutes after COMPLETE, so `--pull` sometimes got an empty folder; mort now retries every 5 min up to 6 times. (3) `track kaggle` always printed "every 5 minutes"; it now prints the chosen `--every`. (4) Under Homebrew, `mort daemon install` pinned the versioned Cellar folder, which `brew upgrade` deletes; the formula and the daemon now use the stable `opt` path. `packaging/release.sh` makes a release and updates the tap in one step.
+
 ## 2026-11-28
 
 - Found while using 0.4.0 on real jobs (not built yet): (1) `track pid` refuses a `--log` file that does not exist yet, but runners often create their status file only after the first step; it should accept a missing file and treat it as "no output yet". (2) An adopted process that exits cleanly with no exit code and no `--done` text counts as died; a `--done-file PATH` option (finished when that file exists) would cover tools that write a result file, such as a review written with `-o`.

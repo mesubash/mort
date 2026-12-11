@@ -3,7 +3,7 @@
 class Mort < Formula
   desc "Watch long-running jobs and say when they die, stall or finish"
   homepage "https://github.com/mesubash/mort"
-  url "https://github.com/mesubash/mort/archive/refs/tags/v0.4.0.tar.gz"
+  url "https://github.com/mesubash/mort/archive/refs/tags/v0.4.1.tar.gz"
   sha256 "FILL_IN_AT_RELEASE"
   license "MIT"
 
@@ -13,7 +13,7 @@ class Mort < Formula
     libexec.install "mort"
     (bin/"mort").write <<~EOS
       #!/bin/bash
-      PYTHONPATH="#{libexec}" exec "#{Formula["python@3.14"].opt_bin}/python3.14" -m mort "$@"
+      PYTHONPATH="#{opt_libexec}" exec "#{Formula["python@3.14"].opt_bin}/python3.14" -m mort "$@"
     EOS
   end
 

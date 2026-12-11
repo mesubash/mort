@@ -17,7 +17,9 @@ def run(*args):
 
 def environment():
     # The agent's own PATH lacks Homebrew, pipx and ~/.local folders, where gh and kaggle usually live.
-    return {"PYTHONPATH": str(Path(__file__).resolve().parent.parent),
+    # Not resolved: under Homebrew the code sits behind the stable opt/mort link, and resolving it
+    # would pin the versioned Cellar folder that `brew upgrade` deletes.
+    return {"PYTHONPATH": str(Path(os.path.abspath(__file__)).parent.parent),
             "PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")}
 
 
